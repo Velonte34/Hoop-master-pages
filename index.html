@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1026">
+  <title>Hoop Master</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game">
+    <canvas id="court" aria-label="Basketball court. Drag back and release to shoot."></canvas>
+
+    <header id="hud">
+      <div class="scoreboard">
+        <div class="stat">
+          <span class="label">Score</span>
+          <span class="value" id="score">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">Best</span>
+          <span class="value gold" id="best">0</span>
+        </div>
+        <div class="stat" id="comboStat">
+          <span class="label">Combo</span>
+          <span class="value" id="combo">x0</span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="status">
+          <div id="lives" aria-label="Balls left">
+            <i></i><i></i><i></i>
+          </div>
+          <span id="level">LEVEL 1</span>
+        </div>
+        <div class="buttons">
+          <button type="button" class="icon-btn" id="restartBtn" aria-label="Restart game" title="Restart (R)">
+            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+          </button>
+          <button type="button" class="icon-btn" id="soundBtn" aria-label="Sound" aria-pressed="true" title="Sound (M)">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 9v6h4l5 4V5L8 9H4z"/>
+              <path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>
+              <path class="cross" d="M16 9l6 6M22 9l-6 6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <section class="screen" id="startScreen">
+      <div class="card">
+        <div class="logo-ball" aria-hidden="true"></div>
+        <h1><span>HOOP</span><span>MASTER</span></h1>
+        <p>Drag back, aim and let it fly.</p>
+        <button type="button" class="big-btn" id="playBtn">PLAY</button>
+        <ul>
+          <li><b>2 points</b> per basket</li>
+          <li><b>3 misses</b> ends the game</li>
+          <li><b>5 in a row</b> wins a ball back</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="screen hidden" id="overScreen">
+      <div class="card">
+        <h2>GAME OVER</h2>
+        <div class="badge hidden" id="newBest">NEW BEST!</div>
+        <div class="final-score" id="finalScore">0</div>
+        <div class="final-label">POINTS</div>
+        <div class="summary">
+          <div><b id="finalBest">0</b><span>Best</span></div>
+          <div><b id="finalCombo">0</b><span>Top combo</span></div>
+          <div><b id="finalAccuracy">0%</b><span>Accuracy</span></div>
+        </div>
+        <button type="button" class="big-btn" id="againBtn">TRY AGAIN</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
