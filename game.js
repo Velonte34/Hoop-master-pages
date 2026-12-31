@@ -51,6 +51,7 @@ const range = { minX: 0, maxX: 0, minH: 320, maxH: 450 };
 const game = {
   state: 'menu',               // menu | ready | aiming | flying | cooldown | over
   score: 0,
+  coins: Number(store.get('hoopMasterCoins', 0)) || 0,
   best: Number(store.get('hoopMasterBest', 0)) || 0,
   bestAtStart: 0,
   combo: 0,
@@ -469,6 +470,8 @@ function registerScore(b) {
   game.makes++;
   game.topCombo = Math.max(game.topCombo, game.combo);
   game.score += POINTS;
+  game.coins += 1;
+store.set('hoopMasterCoins', game.coins);
   if (game.score > game.best) {
     game.best = game.score;
     store.set('hoopMasterBest', game.best);
@@ -484,7 +487,11 @@ function registerScore(b) {
   if (game.combo >= 2) addPopup(hoop.x - 20, hoop.y + 120, 'COMBO x' + game.combo, '#ff8a2a', 30);
   burst(hoop.x, hoop.y + 10, swish ? 34 : 20);
   game.shake = swish ? 6 : 4;
-
+if (game.combo % 5 === 0) {
+  game.coins += 5;
+  store.set('hoopMasterCoins', game.coins);
+  addPopup(spawn.x, spawn.y - 140, '+5 ALTIN!', '#ffd257', 34);
+}
   if (game.combo % 5 === 0 && game.lives < MAX_LIVES) {
     game.lives++;
     addPopup(spawn.x + 40, spawn.y - 90, 'BONUS BALL!', '#6ff0a8', 30);
@@ -587,6 +594,7 @@ function updateHud(animate) {
   set('score', game.score, animate && game.score !== shown.score);
   set('combo', 'x' + game.combo, animate && game.combo !== shown.combo);
   set('best', game.best);
+  set('coins', game.coins);
   $('level').textContent = 'LEVEL ' + game.level;
   $('comboStat').classList.toggle('hot', game.combo >= 3);
   [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= game.lives));
