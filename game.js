@@ -1258,49 +1258,95 @@ const ownedBalls = new Set(
   store.get('hoopMasterOwnedBalls', 'normal').split(',')
 );
 
-function openBallShop() {
-  let message = '🏀 TOP MAĞAZASI\n\n';
 
-  ballShop.forEach(item => {
-    const owned = ownedBalls.has(item.id);
-    message += `${item.name} - ${owned ? 'SAHİPSİN' : item.price + ' ALTIN'}\n`;
+function openBallShop() {
+  document.getElementById('ballShopModal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'ballShopModal';
+  modal.className = 'shop-overlay';
+
+  const selectedBall = store.get('hoopMasterBall', 'normal');
+
+  modal.innerHTML = `
+    <div class="shop-panel">
+      <div class="shop-header">
+        <div>
+          <div class="shop-eyebrow">HOOP MASTER</div>
+          <h2>TOP MAĞAZASI</h2>
+        </div>
+        <button class="shop-close" id="closeShop">✕</button>
+      </div>
+
+      <div class="shop-balance">
+        🪙 <span id="shopCoins">${game.coins}</span> ALTIN
+      </div>
+
+      <div class="shop-grid">
+        ${ballShop.map(item => {
+          const owned = ownedBalls.has(item.id);
+          const selected = selectedBall === item.id;
+          const preview = makeBallSprite(item.id).toDataURL();
+
+          return `
+            <div class="shop-card ${item.id}">
+              <div class="shop-ball">
+                <img src="${preview}" alt="${item.name}">
+              </div>
+              <h3>${item.name}</h3>
+              <div class="shop-price">
+                ${item.price === 0 ? 'ÜCRETSİZ' : '🪙 ' + item.price}
+              </div>
+              <button class="shop-action"
+                data-ball="${item.id}"
+                ${selected ? 'disabled' : ''}>
+                ${selected ? 'SEÇİLİ' : owned ? 'SEÇ' : 'SATIN AL'}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="shop-footer">Yeni toplar, yeni tarz! 🏀</div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  modal.querySelector('#closeShop').onclick = () => modal.remove();
+
+  modal.addEventListener('click', e => {
+    if (e.target === modal) modal.remove();
   });
 
-  const choice = prompt(message + '\nAlmak istediğin topun kodunu yaz: normal, gold, fire, diamond');
+  modal.querySelectorAll('.shop-action').forEach(button => {
+    button.onclick = () => {
+      const item = ballShop.find(b => b.id === button.dataset.ball);
+      if (!item) return;
 
-  if (!choice) return;
+      if (!ownedBalls.has(item.id)) {
+        if (game.coins < item.price) {
+          alert('Yeterli altının yok!');
+          return;
+        }
 
-  const item = ballShop.find(b => b.id === choice.toLowerCase());
+        game.coins -= item.price;
+        ownedBalls.add(item.id);
 
-  if (!item) {
-    alert('Geçersiz top!');
-    return;
-  }
+        store.set('hoopMasterCoins', game.coins);
+        store.set('hoopMasterOwnedBalls', [...ownedBalls].join(','));
+      }
 
-  if (ownedBalls.has(item.id)) {
-    ballSprite = makeBallSprite(item.id);
-    store.set('hoopMasterBall', item.id);
-    alert(item.name + ' seçildi!');
-    return;
-  }
+      ballSprite = makeBallSprite(item.id);
+      store.set('hoopMasterBall', item.id);
 
-  if (game.coins < item.price) {
-    alert('Yeterli altının yok!');
-    return;
-  }
-
-  game.coins -= item.price;
-  ownedBalls.add(item.id);
-
-  store.set('hoopMasterCoins', game.coins);
-  store.set('hoopMasterOwnedBalls', [...ownedBalls].join(','));
-
-  ballSprite = makeBallSprite(item.id);
-  store.set('hoopMasterBall', item.id);
-
-  updateHud();
-  alert(item.name + ' satın alındı!');
+      updateHud();
+      modal.remove();
+      openBallShop();
+    };
+  });
 }
+
 
 $('shopButton').addEventListener('click', openBallShop);
 // =====================================================
