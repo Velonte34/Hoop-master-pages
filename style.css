@@ -538,3 +538,12 @@ button:focus-visible {
   .shop-ball img { width: 85px; height: 85px; }
   .shop-header h2 { font-size: 23px; }
 }
+.shop-card.selected {
+  border: 2px solid #ffd15c;
+  box-shadow: 0 0 22px rgba(255, 209, 92, 0.35);
+  transform: translateY(-3px);
+}
+
+.shop-card.selected .shop-ball img {
+  filter: drop-shadow(0 0 15px #ffd15c);
+}
