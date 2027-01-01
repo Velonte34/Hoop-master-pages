@@ -1086,9 +1086,34 @@ function drawHoopFront() {
   for (let c = 1; c < NET_COLS; c++) ctx.lineTo(net[last + c].x, net[last + c].y);
   ctx.stroke();
 
+  // COMBO RIM FIRE
+  if (game.combo >= 3) {
+    const power = Math.min(game.combo / 15, 1);
+    const pulse = 0.7 + Math.sin(performance.now() / 65) * 0.3;
+
+    ctx.save();
+    ctx.globalAlpha = pulse;
+
+    ctx.shadowColor = '#ff3b08';
+    ctx.shadowBlur = 20 + power * 30;
+    ctx.strokeStyle = '#ff4a0a';
+    ctx.lineWidth = 8 + power * 7;
+
+    ctx.beginPath();
+    ctx.ellipse(x, y, w / 2 + 3, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.shadowColor = '#ffd12e';
+    ctx.shadowBlur = 15;
+    ctx.strokeStyle = '#ffd12e';
+    ctx.lineWidth = 3 + power * 3;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   // Near half of the rim
   const { x, y, w } = hoop;
-     // COMBO FIRE EFFECT
   if (game.combo >= 3) {
     const intensity = Math.min(game.combo / 15, 1);
 
