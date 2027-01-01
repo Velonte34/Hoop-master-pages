@@ -825,31 +825,56 @@ g.fillStyle = ballColors[type] || ballColors.normal;
 
 let ballSprite = makeBallSprite(store.get('hoopMasterBall', 'normal'));
 
+
 function drawBall(b, alpha, scale) {
   const r = BALL_R * scale;
+  const selectedBall = store.get('hoopMasterBall', 'normal');
+
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(b.x, b.y);
+
+  // Ateş topu efekti
+  if (selectedBall === 'fire') {
+    ctx.shadowColor = '#ff3b16';
+    ctx.shadowBlur = 22;
+  }
+
+  // Elmas topu efekti
+  if (selectedBall === 'diamond') {
+    ctx.shadowColor = '#38d9ff';
+    ctx.shadowBlur = 25;
+  }
+
   ctx.save();
   ctx.rotate(b.angle);
   ctx.drawImage(ballSprite, -r, -r, r * 2, r * 2);
   ctx.restore();
 
-  // Lighting does not rotate with the ball
-  const shade = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r);
+  ctx.shadowBlur = 0;
+
+  // Işık ve gölge
+  const shade = ctx.createRadialGradient(
+    -r * 0.35, -r * 0.4, r * 0.05,
+    0, 0, r
+  );
   shade.addColorStop(0, 'rgba(255,240,210,0.45)');
   shade.addColorStop(0.35, 'rgba(255,200,140,0.04)');
   shade.addColorStop(0.75, 'rgba(60,15,0,0.12)');
   shade.addColorStop(1, 'rgba(45,8,0,0.55)');
+
   ctx.fillStyle = shade;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
+
   ctx.strokeStyle = '#4a1b05';
   ctx.lineWidth = 1.5;
   ctx.stroke();
+
   ctx.restore();
 }
+
 
 function drawShadow(b, alpha) {
   const height = view.floorY - b.y - BALL_R;
