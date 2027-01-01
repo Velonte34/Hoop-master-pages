@@ -1839,61 +1839,61 @@ function drawStatus() {
 }
 
 // =====================================================
-//  Günlük görevler
+//  Görevler: tamamlanınca seviye atlar
 // =====================================================
+// Her seviyede hedef "goal" kadar, ödül "step" kadar artar
 const missions = [
-  { id: 'baskets', text: '10 basket at', goal: 10, reward: 20 },
-  { id: 'combo', text: '5 kombo yap', goal: 5, reward: 25 },
-  { id: 'swish', text: '5 temiz atış yap', goal: 5, reward: 30 },
+  { id: 'baskets', text: (n) => `${n} basket at`, goal: 10, reward: 20, step: 10 },
+  { id: 'combo', text: (n) => `${n} kombo yap`, goal: 5, reward: 25, step: 15 },
+  { id: 'swish', text: (n) => `${n} temiz atış yap`, goal: 5, reward: 30, step: 15 },
 ];
 
-function today() {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+function missionInfo(m, data) {
+  const level = data.levels[m.id];
+  return { level, goal: m.goal * level, reward: m.reward + m.step * (level - 1) };
 }
 
-function loadDaily() {
+function loadMissions() {
   let data = null;
-  try { data = JSON.parse(store.get('hoopMasterDaily', 'null')); } catch (e) { /* bozuk kayıt */ }
-  if (!data || data.day !== today()) {
-    data = { day: today(), baskets: 0, combo: 0, swish: 0, done: [] };
-  }
-  return data;
+  try { data = JSON.parse(store.get('hoopMasterMissions', 'null')); } catch (e) { /* bozuk kayıt */ }
+  return data && data.levels ? data
+    : { levels: { baskets: 1, combo: 1, swish: 1 }, baskets: 0, combo: 0, swish: 0 };
 }
 
 function updateMissions(swish) {
-  const data = loadDaily();
+  const data = loadMissions();
   data.baskets++;
   data.combo = Math.max(data.combo, game.combo);
   if (swish) data.swish++;
   for (const m of missions) {
-    if (data[m.id] >= m.goal && !data.done.includes(m.id)) {
-      data.done.push(m.id);
-      game.coins += m.reward;
-      showBanner('GÖREV TAMAM!', `${m.text}  +${m.reward} altın`, '#6ff0a8');
-    }
+    const { goal, reward } = missionInfo(m, data);
+    if (data[m.id] < goal) continue;
+    game.coins += reward;
+    data.levels[m.id]++;
+    data[m.id] = 0;                        // yeni seviye sıfırdan sayılır
+    showBanner('GÖREV TAMAM!', `+${reward} altın · Sırada: ${m.text(missionInfo(m, data).goal)}`, '#6ff0a8');
   }
-  store.set('hoopMasterDaily', JSON.stringify(data));
+  store.set('hoopMasterMissions', JSON.stringify(data));
   store.set('hoopMasterCoins', game.coins);
 }
 
 function openMissions() {
   document.getElementById('missionModal')?.remove();
-  const data = loadDaily();
+  const data = loadMissions();
   const modal = document.createElement('div');
   modal.id = 'missionModal';
   modal.className = 'hm-overlay';
   modal.innerHTML = `
     <div class="hm-panel">
-      <h2>🎯 GÜNLÜK GÖREVLER</h2>
+      <h2>🎯 GÖREVLER</h2>
       ${missions.map((m) => {
-        const value = Math.min(data[m.id], m.goal);
-        const done = data.done.includes(m.id);
+        const { level, goal, reward } = missionInfo(m, data);
+        const value = Math.min(data[m.id], goal);
         return `
           <div class="hm-mission">
-            <div><b>${m.text}</b><span>${done ? '✅ Alındı' : '🪙 ' + m.reward}</span></div>
-            <div class="hm-bar"><i style="width:${(value / m.goal) * 100}%"></i></div>
-            <small>${value} / ${m.goal}</small>
+            <div><b>${m.text(goal)}</b><span>🪙 ${reward}</span></div>
+            <div class="hm-bar"><i style="width:${(value / goal) * 100}%"></i></div>
+            <small>Seviye ${level} · ${value} / ${goal}</small>
           </div>`;
       }).join('')}
       <button type="button" class="hm-btn">KAPAT</button>
