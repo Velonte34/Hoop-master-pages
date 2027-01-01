@@ -1086,28 +1086,38 @@ function drawHoopFront() {
   for (let c = 1; c < NET_COLS; c++) ctx.lineTo(net[last + c].x, net[last + c].y);
   ctx.stroke();
 
-  // COMBO RIM FIRE
+  // REALISTIC COMBO FLAMES
   if (game.combo >= 3) {
     const power = Math.min(game.combo / 15, 1);
-    const pulse = 0.7 + Math.sin(performance.now() / 65) * 0.3;
+    const time = performance.now() / 100;
 
     ctx.save();
-    ctx.globalAlpha = pulse;
+    ctx.lineCap = 'round';
 
-    ctx.shadowColor = '#ff3b08';
-    ctx.shadowBlur = 20 + power * 30;
-    ctx.strokeStyle = '#ff4a0a';
-    ctx.lineWidth = 8 + power * 7;
+    for (let i = 0; i < 18; i++) {
+      const angle = (i / 18) * Math.PI * 2;
+      const wave = Math.sin(time + i * 2.4);
+      const height = 15 + power * 35 + wave * 9;
 
-    ctx.beginPath();
-    ctx.ellipse(x, y, w / 2 + 3, 11, 0, 0, Math.PI * 2);
-    ctx.stroke();
+      const px = x + Math.cos(angle) * (w / 2);
+      const py = y + Math.sin(angle) * 9;
 
-    ctx.shadowColor = '#ffd12e';
-    ctx.shadowBlur = 15;
-    ctx.strokeStyle = '#ffd12e';
-    ctx.lineWidth = 3 + power * 3;
-    ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+
+      ctx.quadraticCurveTo(
+        px + wave * 8,
+        py - height * 0.55,
+        px + Math.sin(time + i) * 5,
+        py - height
+      );
+
+      ctx.strokeStyle = i % 3 === 0 ? '#fff0a0' : '#ff4b0b';
+      ctx.lineWidth = 3 + power * 5;
+      ctx.shadowColor = '#ff3b08';
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
