@@ -1086,6 +1086,90 @@ function drawHoopFront() {
   for (let c = 1; c < NET_COLS; c++) ctx.lineTo(net[last + c].x, net[last + c].y);
   ctx.stroke();
 
+function drawHoopFront() {
+  // Net
+  ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+
+  for (let r = 0; r < NET_ROWS - 1; r++) {
+    for (let c = 0; c < NET_COLS; c++) {
+      const i = r * NET_COLS + c;
+
+      for (const j of [
+        c > 0 ? i + NET_COLS - 1 : -1,
+        c < NET_COLS - 1 ? i + NET_COLS + 1 : -1
+      ]) {
+        if (j < 0) continue;
+        ctx.moveTo(net[i].x, net[i].y);
+        ctx.lineTo(net[j].x, net[j].y);
+      }
+    }
+  }
+
+  const last = (NET_ROWS - 1) * NET_COLS;
+  ctx.moveTo(net[last].x, net[last].y);
+
+  for (let c = 1; c < NET_COLS; c++) {
+    ctx.lineTo(net[last + c].x, net[last + c].y);
+  }
+
+  ctx.stroke();
+
+  // Pota konumu
+  const { x, y, w } = hoop;
+
+  // KOMBO ALEVLERİ
+  if (game.combo >= 3) {
+    const power = Math.min(game.combo / 15, 1);
+    const time = performance.now() / 120;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    for (let i = 0; i < 17; i++) {
+      const angle = Math.PI + (i / 16) * Math.PI;
+      const px = x + Math.cos(angle) * (w / 2);
+      const py = y + Math.sin(angle) * 9;
+
+      const wave = Math.sin(time + i * 1.7);
+      const height = 15 + power * 35 + wave * 8;
+
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+
+      ctx.quadraticCurveTo(
+        px + wave * 7,
+        py - height * 0.6,
+        px + Math.sin(time + i) * 4,
+        py - height
+      );
+
+      ctx.strokeStyle = i % 2 === 0 ? '#ff3b08' : '#ffd12e';
+      ctx.lineWidth = 3 + power * 4;
+      ctx.shadowColor = '#ff4a08';
+      ctx.shadowBlur = 12 + power * 12;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // Pota çemberinin ön kısmı
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = hoop.flash > 0 ? '#ffd257' : '#ff6a1f';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.ellipse(x, y, w / 2, 9, 0, 0, Math.PI);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255,220,180,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 1.5, w / 2, 9, 0, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+}
+
   // Near half of the rim
   const { x, y, w } = hoop;
   if (game.combo >= 3) {
