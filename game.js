@@ -1244,7 +1244,65 @@ function render() {
   }
   ctx.globalAlpha = 1;
 }
+// =====================================================
+//  BALL SHOP
+// =====================================================
+const ballShop = [
+  { id: 'normal', name: 'Normal Top', price: 0 },
+  { id: 'gold', name: 'Altın Top', price: 100 },
+  { id: 'fire', name: 'Ateş Topu', price: 250 },
+  { id: 'diamond', name: 'Elmas Top', price: 500 }
+];
 
+const ownedBalls = new Set(
+  store.get('hoopMasterOwnedBalls', 'normal').split(',')
+);
+
+function openBallShop() {
+  let message = '🏀 TOP MAĞAZASI\n\n';
+
+  ballShop.forEach(item => {
+    const owned = ownedBalls.has(item.id);
+    message += `${item.name} - ${owned ? 'SAHİPSİN' : item.price + ' ALTIN'}\n`;
+  });
+
+  const choice = prompt(message + '\nAlmak istediğin topun kodunu yaz: normal, gold, fire, diamond');
+
+  if (!choice) return;
+
+  const item = ballShop.find(b => b.id === choice.toLowerCase());
+
+  if (!item) {
+    alert('Geçersiz top!');
+    return;
+  }
+
+  if (ownedBalls.has(item.id)) {
+    ballSprite = makeBallSprite(item.id);
+    store.set('hoopMasterBall', item.id);
+    alert(item.name + ' seçildi!');
+    return;
+  }
+
+  if (game.coins < item.price) {
+    alert('Yeterli altının yok!');
+    return;
+  }
+
+  game.coins -= item.price;
+  ownedBalls.add(item.id);
+
+  store.set('hoopMasterCoins', game.coins);
+  store.set('hoopMasterOwnedBalls', [...ownedBalls].join(','));
+
+  ballSprite = makeBallSprite(item.id);
+  store.set('hoopMasterBall', item.id);
+
+  updateHud();
+  alert(item.name + ' satın alındı!');
+}
+
+$('shopButton').addEventListener('click', openBallShop);
 // =====================================================
 //  Main loop
 // =====================================================
