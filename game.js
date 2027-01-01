@@ -1944,8 +1944,27 @@ function setupExtrasUI() {
     .hm-swatch { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; }
     .hm-section { margin: 14px 0 8px; font-weight: 900; text-align: left; }
     .shop-panel { max-height: 90vh; overflow-y: auto; }
+    body.in-menu #menuBtn { display: none; }
+    @media (max-width: 359px) { .toolbar .icon-btn { width: 36px; height: 36px; } }
   `;
   document.head.appendChild(style);
+
+  // Üstteki ana menü (ev) düğmesi, yeniden başlat düğmesinin yanında
+  const restart = $('restartBtn');
+  const home = document.createElement('button');
+  home.type = 'button';
+  home.id = 'menuBtn';
+  home.className = restart.className;
+  home.title = 'Ana menü';
+  home.setAttribute('aria-label', 'Ana menü');
+  home.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"'
+    + ' stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M3 11.5 12 4l9 7.5M6 10v10h12V10M10 20v-6h4v6"/></svg>';
+  home.addEventListener('click', () => {
+    home.blur();
+    goToMenu();
+  });
+  restart.insertAdjacentElement('beforebegin', home);
 
   const row = document.createElement('div');
   row.className = 'hm-row';
