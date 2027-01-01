@@ -63,6 +63,9 @@ const game = {
   timer: 0,
   time: 0,
   shake: 0,
+  mode: 'classic',             // classic | time
+  timeLeft: 60,
+  wind: 0,
 };
 
 const hoop = {
@@ -78,6 +81,10 @@ let particles = [];
 let popups = [];
 let trail = [];
 let aim = null;
+let banners = [];
+
+const bestKey = () => (game.mode === 'time' ? 'hoopMasterBestTime' : 'hoopMasterBest');
+const loadBest = () => Number(store.get(bestKey(), 0)) || 0;
 
 function difficulty() {
   const l = game.level;
@@ -394,6 +401,7 @@ function stepBall(b, dt, live) {
 
   b.age += dt;
   b.vy += GRAVITY * dt;
+  if (live) b.vx += game.wind * dt;
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   b.angle += b.spin * dt;
@@ -470,21 +478,29 @@ function registerScore(b) {
   game.makes++;
   game.topCombo = Math.max(game.topCombo, game.combo);
   game.score += POINTS;
-  game.coins += 1;
-store.set('hoopMasterCoins', game.coins);
   if (game.score > game.best) {
     game.best = game.score;
-    store.set('hoopMasterBest', game.best);
+    store.set(bestKey(), game.best);
   }
 
   const swish = !b.touched;
+  const earned = (swish ? 3 : 1) * (game.combo >= 5 ? 2 : 1);   // temiz atış +2, alev modu 2x
+  game.coins += earned;
+  store.set('hoopMasterCoins', game.coins);
+  addPopup(hoop.x - 20, hoop.y + 75, `+${earned} ALTIN`, '#ffd257', 26);
+
+  const title = comboTitles[game.combo]
+    || (game.combo > 20 && game.combo % 5 === 0 ? 'EFSANE DEVAM EDİYOR!' : '');
+  if (title) showBanner(title, game.combo === 5 ? 'ALEV MODU: 2x ALTIN' : `${game.combo} KOMBO`,
+    game.combo >= 10 ? '#ffd257' : '#ff8a2a');
+  updateMissions(swish);
   if (swish) sound.swish();
   else sound.noise(0.25, 0.25, 3000, 1200);
   sound.score(game.combo);
 
-  addPopup(hoop.x - 20, hoop.y - 70, swish ? 'SWISH!' : 'BUCKET!', '#ffffff', 40);
+  addPopup(hoop.x - 20, hoop.y - 70, swish ? 'TEMİZ ATIŞ!' : 'BASKET!', '#ffffff', 40);
   addPopup(hoop.x - 20, hoop.y - 30, '+' + POINTS, '#ffd257', 34);
-  if (game.combo >= 2) addPopup(hoop.x - 20, hoop.y + 120, 'COMBO x' + game.combo, '#ff8a2a', 30);
+  if (game.combo >= 2) addPopup(hoop.x - 20, hoop.y + 120, 'KOMBO x' + game.combo, '#ff8a2a', 30);
   burst(hoop.x, hoop.y + 10, swish ? 34 : 20);
   game.shake = swish ? 6 : 4;
 if (game.combo % 5 === 0) {
@@ -492,15 +508,16 @@ if (game.combo % 5 === 0) {
   store.set('hoopMasterCoins', game.coins);
   addPopup(spawn.x, spawn.y - 140, '+5 ALTIN!', '#ffd257', 34);
 }
-  if (game.combo % 5 === 0 && game.lives < MAX_LIVES) {
+  if (game.mode === 'classic' && game.combo % 5 === 0 && game.lives < MAX_LIVES) {
     game.lives++;
-    addPopup(spawn.x + 40, spawn.y - 90, 'BONUS BALL!', '#6ff0a8', 30);
+    addPopup(spawn.x + 40, spawn.y - 90, 'BONUS TOP!', '#6ff0a8', 30);
   }
 
   const newLevel = 1 + Math.floor(game.makes / 3);
   if (newLevel > game.level) {
     game.level = newLevel;
-    addPopup(view.W / 2, view.floorY - 560, 'LEVEL ' + newLevel, '#8fd3ff', 46);
+    addPopup(view.W / 2, view.floorY - 560, 'SEVİYE ' + newLevel, '#8fd3ff', 46);
+    if (newLevel === 4) showBanner('RÜZGÂR BAŞLADI!', 'Nişan çizgisine bak', '#8fd3ff');
   }
   updateHud(true);
 }
@@ -508,9 +525,9 @@ if (game.combo % 5 === 0) {
 function registerMiss() {
   ball.missed = true;
   game.combo = 0;
-  game.lives--;
+  if (game.mode === 'classic') game.lives--;
   sound.miss();
-  addPopup(clamp(ball.x, 90, view.W - 90), view.floorY - 110, 'MISS', '#ff6b7a', 34);
+  addPopup(clamp(ball.x, 90, view.W - 90), view.floorY - 110, 'KAÇTI', '#ff6b7a', 34);
   updateHud();
 }
 
@@ -527,13 +544,14 @@ function shoot(vx, vy) {
 }
 
 function nextBall() {
-  if (game.lives <= 0) {
+  if (game.lives <= 0 || (game.mode === 'time' && game.timeLeft <= 0)) {
     endGame();
     return;
   }
   if (ball.scored) moveHoop();
   oldBalls.push(ball);
   ball = newBall();
+  rollWind();
   game.state = 'ready';
 }
 
@@ -541,8 +559,9 @@ function resetGame() {
   Object.assign(game, {
     score: 0, combo: 0, topCombo: 0, lives: MAX_LIVES,
     makes: 0, shots: 0, level: 1, timer: 0, shake: 0,
-    bestAtStart: game.best,
+    bestAtStart: game.best, timeLeft: 60, wind: 0,
   });
+  banners = [];
   Object.assign(hoop, {
     u: 0.45, v: 0.4, fromU: 0.45, fromV: 0.4, toU: 0.45, toV: 0.4,
     tween: 1, ampX: 0, ampY: 0, phase: 0, w: 116, flash: 0,
@@ -560,6 +579,7 @@ function resetGame() {
 
 function startGame() {
   sound.unlock();
+  game.best = loadBest();
   resetGame();
   game.state = 'ready';
   document.body.classList.remove('in-menu');
@@ -569,7 +589,10 @@ function startGame() {
 
 function endGame() {
   game.state = 'over';
+  banners = [];
   sound.gameOver();
+  const heading = document.querySelector('#overScreen h2');
+  if (heading) heading.textContent = game.mode === 'time' ? 'SÜRE BİTTİ' : 'OYUN BİTTİ';
   $('finalScore').textContent = game.score;
   $('finalBest').textContent = game.best;
   $('finalCombo').textContent = game.topCombo;
@@ -595,7 +618,8 @@ function updateHud(animate) {
   set('combo', 'x' + game.combo, animate && game.combo !== shown.combo);
   set('best', game.best);
   set('coins', game.coins);
-  $('level').textContent = 'LEVEL ' + game.level;
+  $('level').textContent = 'SEVİYE ' + game.level;
+  $('lives').style.display = game.mode === 'time' ? 'none' : '';
   $('comboStat').classList.toggle('hot', game.combo >= 3);
   [...$('lives').children].forEach((el, i) => el.classList.toggle('lost', i >= game.lives));
   $('lives').setAttribute('aria-label', game.lives + ' balls left');
@@ -675,7 +699,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointercancel', cancelAim);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-$('playBtn').addEventListener('click', startGame);
+$('playBtn').addEventListener('click', () => { game.mode = 'classic'; startGame(); });
 $('againBtn').addEventListener('click', startGame);
 $('restartBtn').addEventListener('click', (e) => {
   e.currentTarget.blur();
@@ -727,6 +751,17 @@ function burst(x, y, n) {
 
 function update(dt) {
   game.time += dt;
+  updateBanners(dt);
+
+  // 60 saniye modu: süre ilk atışla başlar, açık pencere varken durur
+  if (game.mode === 'time' && game.shots > 0 && game.state !== 'over'
+      && !document.querySelector('#ballShopModal, #missionModal')) {
+    game.timeLeft = Math.max(0, game.timeLeft - dt);
+    if (game.timeLeft === 0 && (game.state === 'ready' || game.state === 'aiming')) {
+      cancelAim();
+      endGame();
+    }
+  }
   placeHoop(dt);
 
   const inPlay = game.state === 'flying' || game.state === 'cooldown' || game.state === 'over';
@@ -792,7 +827,9 @@ function makeBallSprite(type = 'normal') {
   normal: '#e8701f',
   gold: '#ffd700',
   fire: '#ff3b16',
-  diamond: '#38d9ff'
+  diamond: '#38d9ff',
+  emerald: '#17c964',
+  galaxy: '#8b3dff'
 };
 
 g.fillStyle = ballColors[type] || ballColors.normal;
@@ -895,9 +932,10 @@ function drawBackground() {
   const courtTop = floorY - 42;
 
   const sky = g.createLinearGradient(0, 0, 0, courtTop);
-  sky.addColorStop(0, '#080c22');
-  sky.addColorStop(0.6, '#17204a');
-  sky.addColorStop(1, '#2b2a5c');
+  const theme = courtThemes[courtType] || courtThemes.gece;
+  sky.addColorStop(0, theme.sky[0]);
+  sky.addColorStop(0.6, theme.sky[1]);
+  sky.addColorStop(1, theme.sky[2]);
   g.fillStyle = sky;
   g.fillRect(0, 0, W, courtTop + 1);
 
@@ -951,14 +989,14 @@ function drawBackground() {
   g.textBaseline = 'middle';
   for (let x = 130, i = 0; x < W + 130; x += 260, i++) {
     g.fillStyle = i % 2 ? '#6fd8ff' : '#ffffff';
-    g.fillText(i % 2 ? '★  SWISH  ★' : 'HOOP MASTER', x, courtTop - 21);
+    g.fillText(i % 2 ? '★  BASKET  ★' : 'HOOP MASTER', x, courtTop - 21);
   }
 
   // Hardwood floor
   const wood = g.createLinearGradient(0, courtTop, 0, H);
-  wood.addColorStop(0, '#b9713a');
-  wood.addColorStop(0.3, '#e2a25c');
-  wood.addColorStop(1, '#9a5a2c');
+  wood.addColorStop(0, theme.floor[0]);
+  wood.addColorStop(0.3, theme.floor[1]);
+  wood.addColorStop(1, theme.floor[2]);
   g.fillStyle = wood;
   g.fillRect(0, courtTop, W, H - courtTop);
   for (let y = courtTop, row = 0; y < H; row++) {
@@ -975,7 +1013,7 @@ function drawBackground() {
   }
 
   // Painted key and court lines
-  g.fillStyle = 'rgba(30,62,150,0.62)';
+  g.fillStyle = theme.key;
   g.beginPath();
   g.moveTo(W - 340, floorY - 24);
   g.lineTo(W, floorY - 24);
@@ -1002,6 +1040,15 @@ function drawBackground() {
   gloss.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gloss;
   g.fillRect(0, courtTop, W, 60);
+
+  if (theme.snow) {
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 110; i++) {
+      g.beginPath();
+      g.arc((i * 197) % W, (i * 131) % courtTop, 1.5 + (i % 3), 0, Math.PI * 2);
+      g.fill();
+    }
+  }
 }
 
 function drawHoopBack() {
@@ -1408,11 +1455,12 @@ function drawAim() {
   // Trajectory guide: same maths as the real physics
   let x = ball.x;
   let y = ball.y;
-  const vx = -v.dx * POWER;
+  let vx = -v.dx * POWER;
   let vy = -v.dy * POWER;
   const steps = Math.round(difficulty().guideTime / STEP);
   for (let i = 1; i <= steps; i++) {
     vy += GRAVITY * STEP;
+    vx += game.wind * STEP;
     x += vx * STEP;
     y += vy * STEP;
     if (y > view.floorY - BALL_R || x < BALL_R || x > view.W - BALL_R) break;
@@ -1481,13 +1529,13 @@ function render() {
   drawShadow(ball, 1);
   for (const b of oldBalls) drawBall(b, Math.max(0, b.alpha), 1);
 
-  // Fire trail when on a streak
-  if (game.state === 'flying' && game.combo >= 3 && !ball.scored) {
+  // Top izi: mağazadan alınan iz her atışta, klasik iz komboda görünür
+  if (game.state === 'flying' && (trailType !== 'klasik' || game.combo >= 3) && !ball.scored) {
     trail.push({ x: ball.x + rand(-6, 6), y: ball.y + rand(-6, 6), life: 0.28 });
   }
   for (const t of trail) {
     const a = t.life / 0.28;
-    ctx.fillStyle = `rgba(255,${Math.round(80 + 150 * a)},30,${a * 0.45})`;
+    ctx.fillStyle = trailColor(a);
     ctx.beginPath();
     ctx.arc(t.x, t.y, BALL_R * a, 0, Math.PI * 2);
     ctx.fill();
@@ -1512,7 +1560,7 @@ function render() {
     ctx.lineTo(hx + 20, hy + 13);
     ctx.stroke();
     ctx.globalAlpha = 1;
-    drawText('DRAG BACK & RELEASE', Math.max(spawn.x + 40, 170), view.floorY + 90, 24, '#fff');
+    drawText('GERİ ÇEK VE BIRAK', Math.max(spawn.x + 40, 170), view.floorY + 90, 24, '#fff');
   }
 
   // Marker when the ball flies above the screen
@@ -1538,112 +1586,365 @@ function render() {
     drawText(p.text, x, p.y - p.life * 45, p.size * grow, p.color);
   }
   ctx.globalAlpha = 1;
+  drawStatus();
+  drawBanner();
 }
 // =====================================================
-//  BALL SHOP
+//  MAĞAZA: toplar, izler, sahalar
 // =====================================================
-const ballShop = [
-  { id: 'normal', name: 'Normal Top', price: 0 },
-  { id: 'gold', name: 'Altın Top', price: 100 },
-  { id: 'fire', name: 'Ateş Topu', price: 250 },
-  { id: 'diamond', name: 'Elmas Top', price: 500 }
-];
+const shopGroups = {
+  ball: {
+    title: '🏀 TOPLAR', ownedKey: 'hoopMasterOwnedBalls', selectedKey: 'hoopMasterBall', free: 'normal',
+    items: [
+      { id: 'normal', name: 'Normal Top', price: 0 },
+      { id: 'gold', name: 'Altın Top', price: 100 },
+      { id: 'fire', name: 'Ateş Topu', price: 250 },
+      { id: 'emerald', name: 'Zümrüt Top', price: 350 },
+      { id: 'diamond', name: 'Elmas Top', price: 500 },
+      { id: 'galaxy', name: 'Galaksi Top', price: 800 },
+    ],
+  },
+  trail: {
+    title: '✨ TOP İZLERİ', ownedKey: 'hoopMasterOwnedTrails', selectedKey: 'hoopMasterTrail', free: 'klasik',
+    items: [
+      { id: 'klasik', name: 'Klasik İz', price: 0, swatch: 'linear-gradient(90deg,#ffd257,#ff4a12)' },
+      { id: 'buz', name: 'Buz İzi', price: 150, swatch: 'linear-gradient(90deg,#d9f6ff,#2a9dff)' },
+      { id: 'gokkusagi', name: 'Gökkuşağı İzi', price: 300, swatch: 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)' },
+    ],
+  },
+  court: {
+    title: '🏟️ SAHALAR', ownedKey: 'hoopMasterOwnedCourts', selectedKey: 'hoopMasterCourt', free: 'gece',
+    items: [
+      { id: 'gece', name: 'Gece Salonu', price: 0, swatch: 'linear-gradient(#17204a 55%,#e2a25c 55%)' },
+      { id: 'gunbatimi', name: 'Gün Batımı', price: 200, swatch: 'linear-gradient(#a83a62 55%,#e2a25c 55%)' },
+      { id: 'buz', name: 'Karlı Saha', price: 300, swatch: 'linear-gradient(#1f4a73 55%,#d9f1fb 55%)' },
+      { id: 'neon', name: 'Neon Saha', price: 400, swatch: 'linear-gradient(#12063a 55%,#ff28aa 55%)' },
+    ],
+  },
+};
 
-const ownedBalls = new Set(
-  store.get('hoopMasterOwnedBalls', 'normal').split(',')
-);
+const courtThemes = {
+  gece: { sky: ['#080c22', '#17204a', '#2b2a5c'], floor: ['#b9713a', '#e2a25c', '#9a5a2c'], key: 'rgba(30,62,150,0.62)' },
+  gunbatimi: { sky: ['#2a1350', '#a83a62', '#ff9a4d'], floor: ['#b9713a', '#e2a25c', '#9a5a2c'], key: 'rgba(120,30,90,0.62)' },
+  buz: { sky: ['#0a1c33', '#1f4a73', '#5d8fb5'], floor: ['#9cc8dd', '#d9f1fb', '#7fb0c9'], key: 'rgba(30,90,160,0.55)', snow: true },
+  neon: { sky: ['#05010f', '#12063a', '#3a0a6e'], floor: ['#1b1446', '#2c2270', '#120d33'], key: 'rgba(255,40,170,0.4)' },
+};
 
+let trailType = store.get('hoopMasterTrail', 'klasik');
+let courtType = store.get('hoopMasterCourt', 'gece');
+
+function trailColor(a) {
+  if (trailType === 'buz') return `rgba(${Math.round(70 + 150 * a)},${Math.round(170 + 75 * a)},255,${a * 0.55})`;
+  if (trailType === 'gokkusagi') return `hsla(${Math.round((game.time * 300 + a * 260) % 360)},100%,60%,${a * 0.6})`;
+  return `rgba(255,${Math.round(80 + 150 * a)},30,${a * 0.45})`;
+}
+
+const ownedSet = (group) => new Set(store.get(group.ownedKey, group.free).split(','));
+
+function applyItem(type, id) {
+  if (type === 'ball') ballSprite = makeBallSprite(id);
+  if (type === 'trail') trailType = id;
+  if (type === 'court') {
+    courtType = id;
+    drawBackground();
+  }
+}
 
 function openBallShop() {
-  document.getElementById('ballShopModal')?.remove();
+  const previous = document.getElementById('ballShopModal');
+  const scroll = previous?.querySelector('.shop-panel').scrollTop || 0;
+  previous?.remove();
+  cancelAim();
 
   const modal = document.createElement('div');
   modal.id = 'ballShopModal';
   modal.className = 'shop-overlay';
 
-  const selectedBall = store.get('hoopMasterBall', 'normal');
+  const card = (type, item) => {
+    const group = shopGroups[type];
+    const owned = ownedSet(group).has(item.id);
+    const selected = store.get(group.selectedKey, group.free) === item.id;
+    const preview = type === 'ball'
+      ? `<img src="${makeBallSprite(item.id).toDataURL()}" alt="${item.name}">`
+      : `<div class="hm-swatch" style="background:${item.swatch}"></div>`;
+    return `
+      <div class="shop-card ${item.id} ${selected ? 'selected' : ''}">
+        <div class="shop-ball">${preview}</div>
+        <h3>${item.name}</h3>
+        <div class="shop-price">${item.price === 0 ? 'ÜCRETSİZ' : '🪙 ' + item.price}</div>
+        <button class="shop-action" data-type="${type}" data-id="${item.id}" ${selected ? 'disabled' : ''}>
+          ${selected ? 'SEÇİLİ' : owned ? 'SEÇ' : 'SATIN AL'}
+        </button>
+      </div>`;
+  };
 
   modal.innerHTML = `
     <div class="shop-panel">
       <div class="shop-header">
         <div>
           <div class="shop-eyebrow">HOOP MASTER</div>
-          <h2>TOP MAĞAZASI</h2>
+          <h2>MAĞAZA</h2>
         </div>
         <button class="shop-close" id="closeShop">✕</button>
       </div>
-
-      <div class="shop-balance">
-        🪙 <span id="shopCoins">${game.coins}</span> ALTIN
-      </div>
-
-      <div class="shop-grid">
-        ${ballShop.map(item => {
-          const owned = ownedBalls.has(item.id);
-          const selected = selectedBall === item.id;
-          const preview = makeBallSprite(item.id).toDataURL();
-
-          return `
-            <div class="shop-card ${item.id} ${selected ? 'selected' : ''}">
-              <div class="shop-ball">
-                <img src="${preview}" alt="${item.name}">
-              </div>
-              <h3>${item.name}</h3>
-              <div class="shop-price">
-                ${item.price === 0 ? 'ÜCRETSİZ' : '🪙 ' + item.price}
-              </div>
-              <button class="shop-action"
-                data-ball="${item.id}"
-                ${selected ? 'disabled' : ''}>
-                ${selected ? 'SEÇİLİ' : owned ? 'SEÇ' : 'SATIN AL'}
-              </button>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      <div class="shop-footer">Yeni toplar, yeni tarz! 🏀</div>
-    </div>
-  `;
+      <div class="shop-balance">🪙 <span id="shopCoins">${game.coins}</span> ALTIN</div>
+      ${Object.entries(shopGroups).map(([type, group]) => `
+        <div class="hm-section">${group.title}</div>
+        <div class="shop-grid">${group.items.map((item) => card(type, item)).join('')}</div>
+      `).join('')}
+    </div>`;
 
   document.body.appendChild(modal);
-
+  modal.querySelector('.shop-panel').scrollTop = scroll;
   modal.querySelector('#closeShop').onclick = () => modal.remove();
-
-  modal.addEventListener('click', e => {
+  modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.remove();
   });
 
-  modal.querySelectorAll('.shop-action').forEach(button => {
+  modal.querySelectorAll('.shop-action').forEach((button) => {
     button.onclick = () => {
-      const item = ballShop.find(b => b.id === button.dataset.ball);
-      if (!item) return;
+      const { type, id } = button.dataset;
+      const group = shopGroups[type];
+      const item = group.items.find((i) => i.id === id);
+      const owned = ownedSet(group);
 
-      if (!ownedBalls.has(item.id)) {
+      if (!owned.has(id)) {
         if (game.coins < item.price) {
-          alert('Yeterli altının yok!');
+          button.textContent = 'ALTIN YETMİYOR';
           return;
         }
-
         game.coins -= item.price;
-        ownedBalls.add(item.id);
-
+        owned.add(id);
         store.set('hoopMasterCoins', game.coins);
-        store.set('hoopMasterOwnedBalls', [...ownedBalls].join(','));
+        store.set(group.ownedKey, [...owned].join(','));
       }
 
-      ballSprite = makeBallSprite(item.id);
-      store.set('hoopMasterBall', item.id);
-
+      store.set(group.selectedKey, id);
+      applyItem(type, id);
       updateHud();
-      modal.remove();
       openBallShop();
     };
   });
 }
 
-
 $('shopButton').addEventListener('click', openBallShop);
+
+// =====================================================
+//  Kombo yazıları
+// =====================================================
+const comboTitles = {
+  3: 'İYİ GİDİYORSUN!',
+  5: 'GÜZEL ATIŞ!',
+  10: 'EFSANE BASKETÇİ!',
+  15: 'DURDURULAMIYOR!',
+  20: 'POTANIN KRALI!',
+};
+
+function showBanner(text, sub, color) {
+  banners.push({ text, sub, color, life: 0 });
+}
+
+function updateBanners(dt) {
+  if (!banners.length) return;
+  banners[0].life += dt;
+  if (banners[0].life > 1.4) banners.shift();
+}
+
+function drawBanner() {
+  const b = banners[0];
+  if (!b) return;
+  const y = view.floorY * 0.36;
+  const pop = 1 + Math.max(0, 0.22 - b.life) * 2.2;
+  ctx.save();
+  ctx.globalAlpha = clamp((1.4 - b.life) * 3, 0, 1);
+  let size = 58;
+  ctx.font = `italic 900 ${size}px system-ui, sans-serif`;
+  size *= Math.min(1, (view.W - 50) / ctx.measureText(b.text).width);
+  drawText(b.text, view.W / 2, y, size * pop, b.color);
+  if (b.sub) drawText(b.sub, view.W / 2, y + 52, 28, '#ffffff');
+  ctx.restore();
+}
+
+// =====================================================
+//  Rüzgâr + süre göstergesi
+// =====================================================
+function rollWind() {
+  if (game.level < 4) {
+    game.wind = 0;
+    return;
+  }
+  const max = Math.min(150, 40 + (game.level - 3) * 30);
+  game.wind = rand(35, max) * (Math.random() < 0.5 ? -1 : 1);
+}
+
+function drawStatus() {
+  if (game.state === 'menu') return;
+  let y = (view.W > view.H ? 46 : 168) / view.scale;
+
+  if (game.mode === 'time') {
+    const left = Math.ceil(game.timeLeft);
+    drawText('⏱ ' + left, view.W / 2, y, 52, left <= 10 ? '#ff5b5b' : '#ffffff');
+    y += 48;
+  }
+  if (game.wind) {
+    const strength = Math.round(Math.abs(game.wind) / 10);
+    const arrows = game.wind > 0 ? '→→' : '←←';
+    drawText(`RÜZGÂR ${arrows} ${strength}`, view.W / 2, y, 26, '#8fd3ff');
+    y += 34;
+  }
+  if (game.combo >= 5) drawText('🔥 ALEV MODU 2x ALTIN', view.W / 2, y, 22, '#ffb02e');
+}
+
+// =====================================================
+//  Günlük görevler
+// =====================================================
+const missions = [
+  { id: 'baskets', text: '10 basket at', goal: 10, reward: 20 },
+  { id: 'combo', text: '5 kombo yap', goal: 5, reward: 25 },
+  { id: 'swish', text: '5 temiz atış yap', goal: 5, reward: 30 },
+];
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function loadDaily() {
+  let data = null;
+  try { data = JSON.parse(store.get('hoopMasterDaily', 'null')); } catch (e) { /* bozuk kayıt */ }
+  if (!data || data.day !== today()) {
+    data = { day: today(), baskets: 0, combo: 0, swish: 0, done: [] };
+  }
+  return data;
+}
+
+function updateMissions(swish) {
+  const data = loadDaily();
+  data.baskets++;
+  data.combo = Math.max(data.combo, game.combo);
+  if (swish) data.swish++;
+  for (const m of missions) {
+    if (data[m.id] >= m.goal && !data.done.includes(m.id)) {
+      data.done.push(m.id);
+      game.coins += m.reward;
+      showBanner('GÖREV TAMAM!', `${m.text}  +${m.reward} altın`, '#6ff0a8');
+    }
+  }
+  store.set('hoopMasterDaily', JSON.stringify(data));
+  store.set('hoopMasterCoins', game.coins);
+}
+
+function openMissions() {
+  document.getElementById('missionModal')?.remove();
+  const data = loadDaily();
+  const modal = document.createElement('div');
+  modal.id = 'missionModal';
+  modal.className = 'hm-overlay';
+  modal.innerHTML = `
+    <div class="hm-panel">
+      <h2>🎯 GÜNLÜK GÖREVLER</h2>
+      ${missions.map((m) => {
+        const value = Math.min(data[m.id], m.goal);
+        const done = data.done.includes(m.id);
+        return `
+          <div class="hm-mission">
+            <div><b>${m.text}</b><span>${done ? '✅ Alındı' : '🪙 ' + m.reward}</span></div>
+            <div class="hm-bar"><i style="width:${(value / m.goal) * 100}%"></i></div>
+            <small>${value} / ${m.goal}</small>
+          </div>`;
+      }).join('')}
+      <button type="button" class="hm-btn">KAPAT</button>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('.hm-btn').onclick = () => modal.remove();
+}
+
+// =====================================================
+//  Menü düğmeleri + Türkçe yazılar
+// =====================================================
+function goToMenu() {
+  game.mode = 'classic';
+  game.best = loadBest();
+  resetGame();
+  game.state = 'menu';
+  document.body.classList.add('in-menu');
+  $('overScreen').classList.add('hidden');
+  $('startScreen').classList.remove('hidden');
+}
+
+function makeButton(text, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'hm-btn';
+  button.textContent = text;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function setupExtrasUI() {
+  const style = document.createElement('style');
+  style.textContent = `
+    .hm-row { display: flex; gap: 8px; margin-top: 16px; }
+    .hm-row .hm-btn { flex: 1; margin-top: 0; }
+    .hm-btn { width: 100%; margin-top: 16px; padding: 12px 8px; border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.1);
+      color: #fff; font: 800 14px system-ui, sans-serif; cursor: pointer; }
+    .hm-overlay { position: fixed; inset: 0; z-index: 50; display: flex; padding: 16px;
+      overflow: auto; background: rgba(5,8,24,.75); }
+    .hm-panel { width: min(360px, 100%); margin: auto; padding: 22px; border-radius: 22px;
+      background: #18204a; color: #fff; text-align: center; }
+    .hm-panel h2 { font-size: 20px; }
+    .hm-mission { margin-top: 16px; text-align: left; }
+    .hm-mission > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+    .hm-bar { height: 8px; margin: 6px 0 2px; border-radius: 8px; background: rgba(255,255,255,.12); }
+    .hm-bar i { display: block; height: 100%; border-radius: 8px; background: #ff8a2a; }
+    .hm-swatch { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; }
+    .hm-section { margin: 14px 0 8px; font-weight: 900; text-align: left; }
+    .shop-panel { max-height: 90vh; overflow-y: auto; }
+  `;
+  document.head.appendChild(style);
+
+  const row = document.createElement('div');
+  row.className = 'hm-row';
+  row.append(
+    makeButton('⏱ 60 SANİYE', () => { game.mode = 'time'; startGame(); }),
+    makeButton('🎯 GÖREVLER', openMissions),
+  );
+  $('playBtn').insertAdjacentElement('afterend', row);
+  $('againBtn').insertAdjacentElement('afterend', makeButton('ANA MENÜ', goToMenu));
+
+  // Ekrandaki yazıları Türkçeleştir (öğe yoksa atlanır)
+  const label = (id, text) => {
+    const el = $(id)?.previousElementSibling;
+    if (el) el.textContent = text;
+  };
+  const caption = (id, text) => {
+    const el = $(id)?.nextElementSibling;
+    if (el) el.textContent = text;
+  };
+  const text = (selector, value) => {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = value;
+  };
+  label('score', 'PUAN');
+  label('best', 'REKOR');
+  label('combo', 'KOMBO');
+  caption('finalBest', 'Rekor');
+  caption('finalCombo', 'En iyi kombo');
+  caption('finalAccuracy', 'İsabet');
+  text('#playBtn', 'OYNA');
+  text('#againBtn', 'TEKRAR OYNA');
+  text('#newBest', 'YENİ REKOR!');
+  text('#overScreen .final-label', 'PUAN');
+  text('#startScreen p', 'Geri çek, nişan al ve bırak.');
+  const list = document.querySelector('#startScreen ul');
+  if (list) {
+    list.innerHTML = '<li><b>3 kaçırma</b> oyunu bitirir</li>'
+      + '<li><b>Temiz atış</b> ekstra altın</li>'
+      + '<li><b>5 kombo</b> alev modu: 2x altın</li>';
+  }
+}
+
 // =====================================================
 //  Main loop
 // =====================================================
@@ -1666,6 +1967,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelAim();
 });
 
+setupExtrasUI();
 document.body.classList.add('in-menu');
 $('soundBtn').setAttribute('aria-pressed', String(sound.on));
 resize();
