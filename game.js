@@ -991,6 +991,25 @@ function drawBackground() {
   g.lineTo(W, floorY - 36);
   g.moveTo(0, floorY + 66);
   g.lineTo(W, floorY + 66);
+  g.stroke();
+  g.beginPath();
+  g.ellipse(spawn.x, floorY + 6, 92, 24, 0, 0, Math.PI * 2);
+  g.stroke();
+
+  // Soft gloss reflection
+  const gloss = g.createLinearGradient(0, courtTop, 0, courtTop + 60);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.18)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gloss;
+  g.fillRect(0, courtTop, W, 60);
+}
+
+function drawHoopBack() {
+  const { x, y, w } = hoop;
+  const boardX = x + w / 2 + 14;
+  const poleX = Math.min(boardX + 52, view.W - 14);
+
+  // Stand
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#2a3157';
   ctx.lineWidth = 16;
@@ -1048,137 +1067,24 @@ function drawBackground() {
 }
 
 function drawHoopFront() {
-  // File
+  // Net
   ctx.strokeStyle = 'rgba(255,255,255,0.82)';
   ctx.lineWidth = 1.8;
   ctx.beginPath();
-
   for (let r = 0; r < NET_ROWS - 1; r++) {
     for (let c = 0; c < NET_COLS; c++) {
       const i = r * NET_COLS + c;
-
-      for (const j of [
-        c > 0 ? i + NET_COLS - 1 : -1,
-        c < NET_COLS - 1 ? i + NET_COLS + 1 : -1
-      ]) {
+      for (const j of [c > 0 ? i + NET_COLS - 1 : -1, c < NET_COLS - 1 ? i + NET_COLS + 1 : -1]) {
         if (j < 0) continue;
         ctx.moveTo(net[i].x, net[i].y);
         ctx.lineTo(net[j].x, net[j].y);
       }
     }
   }
-
   const last = (NET_ROWS - 1) * NET_COLS;
   ctx.moveTo(net[last].x, net[last].y);
-
-  for (let c = 1; c < NET_COLS; c++) {
-    ctx.lineTo(net[last + c].x, net[last + c].y);
-  }
-
+  for (let c = 1; c < NET_COLS; c++) ctx.lineTo(net[last + c].x, net[last + c].y);
   ctx.stroke();
-
-  const { x, y, w } = hoop;
-
-  // KOMBO ALEVLERİ
-  if (game.combo >= 3) {
-    const power = Math.min(game.combo / 10, 1);
-    const time = game.time * 12;
-
-    ctx.save();
-    ctx.lineCap = 'round';
-
-    for (let i = 0; i < 21; i++) {
-      const angle = Math.PI + (i / 20) * Math.PI;
-      const px = x + Math.cos(angle) * (w / 2);
-      );
-
-      ctx.strokeStyle = '#ffb51b';
-      ctx.lineWidth = 3 + power * 2;
-      ctx.shadowColor = '#ffd12e';
-      ctx.shadowBlur = 10;
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  // Pota çemberinin ön kısmı
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = hoop.flash > 0 ? '#ffd257' : '#ff6a1f';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.ellipse(x, y, w / 2, 9, 0, 0, Math.PI);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(255,220,180,0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(x, y - 1.5, w / 2, 9, 0, 0.15, Math.PI - 0.15);
-  ctx.stroke();
-}
-
-  const last = (NET_ROWS - 1) * NET_COLS;
-  ctx.moveTo(net[last].x, net[last].y);
-
-  for (let c = 1; c < NET_COLS; c++) {
-    ctx.lineTo(net[last + c].x, net[last + c].y);
-  }
-
-  ctx.stroke();
-
-  // Pota konumu
-  const { x, y, w } = hoop;
-
-  // KOMBO ALEVLERİ
-  if (game.combo >= 3) {
-    const power = Math.min(game.combo / 15, 1);
-    const time = performance.now() / 120;
-
-    ctx.save();
-    ctx.lineCap = 'round';
-
-    for (let i = 0; i < 17; i++) {
-      const angle = Math.PI + (i / 16) * Math.PI;
-      const px = x + Math.cos(angle) * (w / 2);
-      const py = y + Math.sin(angle) * 9;
-
-      const wave = Math.sin(time + i * 1.7);
-      const height = 15 + power * 35 + wave * 8;
-
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-
-      ctx.quadraticCurveTo(
-        px + wave * 7,
-        py - height * 0.6,
-        px + Math.sin(time + i) * 4,
-        py - height
-      );
-
-      ctx.strokeStyle = i % 2 === 0 ? '#ff3b08' : '#ffd12e';
-      ctx.lineWidth = 3 + power * 4;
-      ctx.shadowColor = '#ff4a08';
-      ctx.shadowBlur = 12 + power * 12;
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  // Pota çemberinin ön kısmı
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = hoop.flash > 0 ? '#ffd257' : '#ff6a1f';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.ellipse(x, y, w / 2, 9, 0, 0, Math.PI);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(255,220,180,0.7)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(x, y - 1.5, w / 2, 9, 0, 0.15, Math.PI - 0.15);
-  ctx.stroke();
-}
 
   // Near half of the rim
   const { x, y, w } = hoop;
