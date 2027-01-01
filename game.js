@@ -1088,6 +1088,23 @@ function drawHoopFront() {
 
   // Near half of the rim
   const { x, y, w } = hoop;
+     // COMBO FIRE EFFECT
+  if (game.combo >= 3) {
+    const intensity = Math.min(game.combo / 15, 1);
+
+    ctx.save();
+    ctx.globalAlpha = 0.35 + intensity * 0.45;
+    ctx.shadowColor = '#ff3b0a';
+    ctx.shadowBlur = 12 + intensity * 35;
+    ctx.strokeStyle = game.combo >= 10 ? '#ffcc33' : '#ff4a12';
+    ctx.lineWidth = 5 + intensity * 7;
+
+    ctx.beginPath();
+    ctx.ellipse(x, y, w / 2 + 5, 12 + intensity * 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
   ctx.lineCap = 'round';
   ctx.strokeStyle = hoop.flash > 0 ? '#ffd257' : '#ff6a1f';
   ctx.lineWidth = 7;
