@@ -58,6 +58,12 @@ body {
 .scoreboard {
   display: flex;
   pointer-events: auto;
+  #shopButton {
+  pointer-events: auto;
+  position: relative;
+  z-index: 10;
+  cursor: pointer;
+}
   background: rgba(8, 12, 32, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 16px;
