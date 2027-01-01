@@ -77,6 +77,8 @@ const hoop = {
 
 let ball = null;
 let oldBalls = [];
+let thrown = [];        // 60 saniye modunda havadaki toplar
+let hoopDue = false;    // basket oldu, havada top kalmayınca pota yer değiştirir
 let particles = [];
 let popups = [];
 let trail = [];
@@ -209,7 +211,7 @@ function resize() {
   if (oldW) {
     const dy = view.floorY - oldFloor;
     const dx = view.W - oldW;
-    for (const b of [ball, ...oldBalls]) {
+    for (const b of [ball, ...thrown, ...oldBalls]) {
       if (!b) continue;
       b.y += dy;
       b.x = clamp(b.x + Math.max(0, dx) / 2, BALL_R, view.W - BALL_R);
@@ -331,13 +333,14 @@ function updateNet(dt) {
       p.y += vy + (restY - p.y) * 0.02 + 500 * dt * dt;
 
       // The ball pushes the strings apart
-      if (ball) {
-        const dx = p.x - ball.x;
-        const dy = p.y - ball.y;
+      for (const b of [ball, ...thrown]) {
+        if (!b) continue;
+        const dx = p.x - b.x;
+        const dy = p.y - b.y;
         const d = Math.hypot(dx, dy);
         if (d < BALL_R && d > 0.01) {
-          p.x = ball.x + (dx / d) * BALL_R;
-          p.y = ball.y + (dy / d) * BALL_R;
+          p.x = b.x + (dx / d) * BALL_R;
+          p.y = b.y + (dy / d) * BALL_R;
         }
       }
     }
@@ -522,12 +525,12 @@ if (game.combo % 5 === 0) {
   updateHud(true);
 }
 
-function registerMiss() {
-  ball.missed = true;
+function registerMiss(b = ball) {
+  b.missed = true;
   game.combo = 0;
   if (game.mode === 'classic') game.lives--;
   sound.miss();
-  addPopup(clamp(ball.x, 90, view.W - 90), view.floorY - 110, 'KAÇTI', '#ff6b7a', 34);
+  addPopup(clamp(b.x, 90, view.W - 90), view.floorY - 110, 'KAÇTI', '#ff6b7a', 34);
   updateHud();
 }
 
@@ -538,9 +541,16 @@ function shoot(vx, vy) {
   ball.age = 0;
   ball.appear = 1;
   game.shots++;
+  sound.shoot();
+  if (game.mode === 'time') {
+    // Süreli modda beklemek yok: sapana hemen yeni top gelir
+    thrown.push(ball);
+    ball = newBall();
+    game.state = 'ready';
+    return;
+  }
   game.state = 'flying';
   trail = [];
-  sound.shoot();
 }
 
 function nextBall() {
@@ -568,6 +578,8 @@ function resetGame() {
   });
   cancelAim();
   oldBalls = [];
+  thrown = [];
+  hoopDue = false;
   particles = [];
   popups = [];
   trail = [];
@@ -657,6 +669,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button > 0 || aim) return;
   e.preventDefault();
   sound.unlock();
+  if (game.mode === 'time' && game.timeLeft <= 0) return;   // süre bitti
   // Don't make the player wait for the previous ball
   if (game.state === 'cooldown' && game.lives > 0) nextBall();
   if (game.state !== 'ready') return;
@@ -749,6 +762,28 @@ function burst(x, y, n) {
   }
 }
 
+function stepThrown(dt) {
+  if (game.mode !== 'time') return;
+  for (const b of thrown) {
+    stepBall(b, dt, true);
+    if (b.scored) {
+      b.sinceScore += dt;
+      if (b.sinceScore === dt) hoopDue = true;
+      b.done = b.floorHits > 0 || b.sinceScore > 0.9;
+    } else if (b.floorHits > 0 || b.age > 6) {
+      registerMiss(b);
+      b.done = true;
+    }
+  }
+  oldBalls.push(...thrown.filter((b) => b.done));
+  thrown = thrown.filter((b) => !b.done);
+  if (hoopDue && !thrown.length) {
+    hoopDue = false;
+    moveHoop();
+    rollWind();
+  }
+}
+
 function update(dt) {
   game.time += dt;
   updateBanners(dt);
@@ -757,15 +792,17 @@ function update(dt) {
   if (game.mode === 'time' && game.shots > 0 && game.state !== 'over'
       && !document.querySelector('#ballShopModal, #missionModal')) {
     game.timeLeft = Math.max(0, game.timeLeft - dt);
-    if (game.timeLeft === 0 && (game.state === 'ready' || game.state === 'aiming')) {
+    if (game.timeLeft === 0) {
       cancelAim();
-      endGame();
+      if (!thrown.length) endGame();     // havadaki top da sayılır
     }
   }
   placeHoop(dt);
 
-  const inPlay = game.state === 'flying' || game.state === 'cooldown' || game.state === 'over';
+  const inPlay = game.state === 'flying' || game.state === 'cooldown'
+    || (game.state === 'over' && game.mode !== 'time');
   if (inPlay) stepBall(ball, dt, true);
+  stepThrown(dt);
   updateNet(dt);
   ball.appear = Math.min(1, ball.appear + dt * 4);
 
@@ -1250,12 +1287,12 @@ function stepFire(dt) {
   });
 
   // Top da yanar
-  if (!ball.scored && !ball.missed) {
-    emit('ball', 35 + 12 * L, dt, () => {
-      addFlame(fire.back, ball.x + rand(-0.8, 0.8) * BALL_R, ball.y - rand(-0.1, 0.8) * BALL_R,
-        10 + L * 2, 75 + L * 18, rand(0.22, 0.5));
-    });
-  }
+  const burning = [ball, ...thrown].filter((b) => !b.scored && !b.missed);
+  emit('ball', (35 + 12 * L) * burning.length, dt, () => {
+    const b = burning[Math.floor(Math.random() * burning.length)];
+    addFlame(fire.back, b.x + rand(-0.8, 0.8) * BALL_R, b.y - rand(-0.1, 0.8) * BALL_R,
+      10 + L * 2, 75 + L * 18, rand(0.22, 0.5));
+  });
 
   emit('sparks', 14 * L, dt, () => {
     const p = at(Math.random(), Math.random());
@@ -1526,12 +1563,16 @@ function render() {
   drawHoopBack();
   drawStand();
   for (const b of oldBalls) drawShadow(b, Math.max(0, b.alpha));
+  for (const b of thrown) drawShadow(b, 1);
   drawShadow(ball, 1);
   for (const b of oldBalls) drawBall(b, Math.max(0, b.alpha), 1);
 
   // Top izi: mağazadan alınan iz her atışta, klasik iz komboda görünür
-  if (game.state === 'flying' && (trailType !== 'klasik' || game.combo >= 3) && !ball.scored) {
-    trail.push({ x: ball.x + rand(-6, 6), y: ball.y + rand(-6, 6), life: 0.28 });
+  const flying = game.state === 'flying' ? [ball] : thrown;
+  if (trailType !== 'klasik' || game.combo >= 3) {
+    for (const b of flying) {
+      if (!b.scored) trail.push({ x: b.x + rand(-6, 6), y: b.y + rand(-6, 6), life: 0.28 });
+    }
   }
   for (const t of trail) {
     const a = t.life / 0.28;
@@ -1541,6 +1582,7 @@ function render() {
     ctx.fill();
   }
 
+  for (const b of thrown) drawBall(b, 1, 1);
   drawBall(ball, 1, 0.6 + 0.4 * ball.appear);
   drawHoopFront();
   if (game.state === 'aiming') drawAim();
@@ -1564,8 +1606,9 @@ function render() {
   }
 
   // Marker when the ball flies above the screen
-  if (ball.y < -BALL_R) {
-    const x = clamp(ball.x, 20, view.W - 20);
+  for (const b of [ball, ...thrown]) {
+    if (b.y >= -BALL_R) continue;
+    const x = clamp(b.x, 20, view.W - 20);
     ctx.fillStyle = '#ff8a2a';
     ctx.beginPath();
     ctx.moveTo(x, 8);
