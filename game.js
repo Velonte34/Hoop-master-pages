@@ -1289,7 +1289,7 @@ function openBallShop() {
           const preview = makeBallSprite(item.id).toDataURL();
 
           return `
-            <div class="shop-card ${item.id}">
+            <div class="shop-card ${item.id} ${selected ? 'selected' : ''}">
               <div class="shop-ball">
                 <img src="${preview}" alt="${item.name}">
               </div>
