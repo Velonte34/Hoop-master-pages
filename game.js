@@ -991,25 +991,6 @@ function drawBackground() {
   g.lineTo(W, floorY - 36);
   g.moveTo(0, floorY + 66);
   g.lineTo(W, floorY + 66);
-  g.stroke();
-  g.beginPath();
-  g.ellipse(spawn.x, floorY + 6, 92, 24, 0, 0, Math.PI * 2);
-  g.stroke();
-
-  // Soft gloss reflection
-  const gloss = g.createLinearGradient(0, courtTop, 0, courtTop + 60);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.18)');
-  gloss.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gloss;
-  g.fillRect(0, courtTop, W, 60);
-}
-
-function drawHoopBack() {
-  const { x, y, w } = hoop;
-  const boardX = x + w / 2 + 14;
-  const poleX = Math.min(boardX + 52, view.W - 14);
-
-  // Stand
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#2a3157';
   ctx.lineWidth = 16;
@@ -1109,34 +1090,6 @@ function drawHoopFront() {
     for (let i = 0; i < 21; i++) {
       const angle = Math.PI + (i / 20) * Math.PI;
       const px = x + Math.cos(angle) * (w / 2);
-      const py = y + Math.sin(angle) * 9;
-
-      const wave = Math.sin(time + i * 1.8);
-      const height = (game.combo >= 10 ? 48 : game.combo >= 5 ? 32 : 19)
-        + wave * 7;
-
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.quadraticCurveTo(
-        px + wave * 7,
-        py - height * 0.55,
-        px + Math.sin(time * 0.8 + i) * 3,
-        py - height
-      );
-
-      ctx.strokeStyle = '#e52b08';
-      ctx.lineWidth = 9 + power * 5;
-      ctx.shadowColor = '#ff3b08';
-      ctx.shadowBlur = 18 + power * 20;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.quadraticCurveTo(
-        px + wave * 4,
-        py - height * 0.5,
-        px + Math.sin(time * 0.8 + i) * 2,
-        py - height * 0.78
       );
 
       ctx.strokeStyle = '#ffb51b';
