@@ -1009,6 +1009,8 @@ function drawHoopBack() {
   const boardX = x + w / 2 + 14;
   const poleX = Math.min(boardX + 52, view.W - 14);
 
+  drawFireDim();
+
   // Stand
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#2a3157';
@@ -1065,140 +1067,269 @@ function drawHoopBack() {
   ctx.ellipse(x, y, w / 2, 9, 0, Math.PI, Math.PI * 2);
   ctx.stroke();
 
-  drawBackFlames();
+  drawBackFire();
 }
 
 // =====================================================
-//  Kombo alevleri
+//  Kombo ateşi (parçacıklı gerçek alev)
 // =====================================================
-let flameLevel = 0;            // 0 = sönük, 1 = küçük, 2 = büyük, 3 = güçlü
+let flameLevel = 0;            // 0 = sönük, 1 = tutuştu, 2 = yanıyor, 3 = cehennem
 let flameClock = 0;
-let flameFills = null;
+const fire = { back: [], front: [], smoke: [], sparks: [], carry: {} };
 
-function getFlameFills() {
-  if (flameFills) return flameFills;
-  const make = (stops) => {
-    const g = ctx.createLinearGradient(0, 0.2, 0, -1);
-    stops.forEach(([at, color]) => g.addColorStop(at, color));
-    return g;
-  };
-  flameFills = {
-    outer: make([[0, 'rgba(255,90,0,0.95)'], [0.55, 'rgba(232,36,6,0.85)'], [1, 'rgba(190,0,0,0)']]),
-    middle: make([[0, 'rgba(255,190,20,1)'], [0.6, 'rgba(255,112,0,0.9)'], [1, 'rgba(255,60,0,0)']]),
-    core: make([[0, 'rgba(255,255,215,1)'], [0.55, 'rgba(255,225,60,0.95)'], [1, 'rgba(255,170,0,0)']]),
-  };
-  return flameFills;
-}
-
-/** Tek bir alev dili: kıvrılan, titreyen, üç renk katmanlı. */
-function drawFlame(px, py, width, height, seed, alpha) {
-  if (alpha <= 0.01 || height < 2) return;
-  const t = game.time;
-  const flicker = 1 + 0.2 * Math.sin(t * 11 + seed * 2.1) + 0.12 * Math.sin(t * 23 + seed * 5.3);
-  const sway = 0.5 * Math.sin(t * 7 + seed * 1.7) + 0.25 * Math.sin(t * 15 + seed * 3.9);
-  const curl = 0.55 * Math.sin(t * 9 - seed * 2.9);
-  const fills = getFlameFills();
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(px, py);
-  for (const [fill, sw, sh] of [[fills.outer, 1, 1], [fills.middle, 0.68, 0.74], [fills.core, 0.36, 0.46]]) {
-    ctx.save();
-    ctx.scale(width * sw, height * flicker * sh);
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(-1, 0);
-    ctx.bezierCurveTo(-1.25, -0.3, -0.15 + curl, -0.5, sway, -1);
-    ctx.bezierCurveTo(0.15 + curl, -0.62, 1.3, -0.35, 1, 0);
-    ctx.quadraticCurveTo(0, 0.2, -1, 0);
-    ctx.fill();
-    ctx.restore();
+/** Yumuşak, ucu yukarı uzayan tek bir alev parçası (bir kez çizilir). */
+function makeFlameSprite(inner, mid, edge) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.translate(32, 64);
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, 31);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.5, mid);
+  grad.addColorStop(1, edge);
+  g.fillStyle = grad;
+  for (const [stretch, from, to] of [[1, 0, Math.PI], [2, Math.PI, Math.PI * 2]]) {
+    g.save();
+    g.scale(1, stretch);
+    g.beginPath();
+    g.arc(0, 0, 31, from, to);
+    g.fill();
+    g.restore();
   }
-  ctx.restore();
+  return c;
 }
+
+const flameSprites = {
+  yellow: makeFlameSprite('rgba(255,215,80,0.9)', 'rgba(255,135,0,0.6)', 'rgba(255,80,0,0)'),
+  orange: makeFlameSprite('rgba(255,115,0,0.9)', 'rgba(240,55,0,0.65)', 'rgba(200,20,0,0)'),
+  red: makeFlameSprite('rgba(230,45,0,0.85)', 'rgba(160,10,0,0.5)', 'rgba(100,0,0,0)'),
+  smoke: makeFlameSprite('rgba(60,25,25,0.6)', 'rgba(40,20,25,0.35)', 'rgba(30,20,30,0)'),
+};
 
 function updateFlameLevel() {
   const c = game.combo;
-  // 3: küçük, 5: büyük, 10: güçlü; aradaki her basket de alevi biraz yükseltir
   const target = c >= 10 ? 3 + Math.min(c - 10, 5) * 0.08
     : c >= 5 ? 2 + (c - 5) * 0.12
     : c >= 3 ? 1 + (c - 3) * 0.3 : 0;
   const dt = clamp(game.time - flameClock, 0, 0.05);
   flameClock = game.time;
-  // Yavaşça büyür, kombo bozulunca hızla söner
   if (target > flameLevel) flameLevel = Math.min(target, flameLevel + dt * 3);
   else flameLevel = Math.max(target, flameLevel - dt * 9);
   if (game.shots === 0) flameLevel = 0;        // yeni oyun
+  return dt;
 }
 
-function flameHeight() {
-  const heights = [0, 34, 68, 115];
-  const i = Math.min(2, Math.floor(flameLevel));
-  return lerp(heights[i], heights[i + 1], flameLevel - i);
+/** Yanarken pota camı genişler; sol kenarı (çarpışma yüzeyi) yerinde kalır. */
+function boardShape() {
+  const k = clamp(flameLevel, 0, 1);
+  const bx = hoop.x + hoop.w / 2 + 14;
+  const bw = Math.max(24, Math.min(lerp(24, 82, k), view.W - 8 - bx));
+  const sk = 14;
+  const top = hoop.y - 120;
+  const bottom = hoop.y + 24;
+  // (u, v): camın üzerinde 0..1 arası konum
+  const at = (u, v) => ({ x: bx + bw * u, y: lerp(top, bottom, v) - sk * u });
+  return { bx, bw, at };
 }
 
-/** Potanın arkasındaki uzun alevler (top bunların önünden geçer). */
-function drawBackFlames() {
-  updateFlameLevel();
-  if (flameLevel <= 0) return;
+function quad(at, u0, v0, u1, v1) {
+  const p = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+  ctx.beginPath();
+  ctx.moveTo(p[0].x, p[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(p[i].x, p[i].y);
+  ctx.closePath();
+}
 
-  const { x, y, w } = hoop;
+/** Saniyede "rate" adet parçacık üretir. */
+function emit(key, rate, dt, spawnOne) {
+  fire.carry[key] = (fire.carry[key] || 0) + rate * dt;
+  while (fire.carry[key] >= 1) {
+    fire.carry[key] -= 1;
+    spawnOne();
+  }
+}
+
+function addFlame(pool, x, y, size, rise, life) {
+  const tongue = Math.random() < 0.07;         // ara sıra uzun bir alev dili
+  pool.push({
+    x, y,
+    vx: rand(-14, 14),
+    vy: rise * rand(0.7, 1.3) * (tongue ? 1.9 : 1),
+    size: size * rand(0.75, 1.25) * (tongue ? 1.35 : 1),
+    life, max: life, seed: rand(0, 6.28),
+  });
+}
+
+function stepFire(dt) {
   const L = flameLevel;
-  const h = flameHeight();
-  const width = 8 + L * 2.6;
+  if (L <= 0) {
+    fire.back = [];
+    fire.front = [];
+    fire.smoke = [];
+    fire.sparks = [];
+    return;
+  }
 
+  const { at } = boardShape();
+  const size = 7 + L * 2.8;
+  const rise = 45 + L * 38;
+  const extra = Math.max(0, L - 1);
+  const edge = (key, rate, u0, v0, u1, v1, scale) => emit(key, rate, dt, () => {
+    const t = Math.random();
+    const p = at(lerp(u0, u1, t), lerp(v0, v1, t));
+    addFlame(fire.back, p.x, p.y, size * scale, rise * scale, rand(0.3, 0.75));
+  });
+
+  // Pota camının çerçevesi
+  edge('top', 45 + 38 * L, 0, 0, 1, 0, 1.1);
+  edge('left', 12 + 26 * extra, 0, 0, 0, 1, 0.75);
+  edge('right', 12 + 26 * extra, 1, 0, 1, 1, 0.85);
+  edge('bottom', 30 * extra, 0, 1, 1, 1, 0.65);
+  edge('inner', 22 * extra, 0.2, 0.42, 0.82, 0.42, 0.65);
+
+  // Çember: arkada büyük, önde küçük alevler
+  const rimPoint = (from) => {
+    const a = from + Math.random() * Math.PI;
+    return { x: hoop.x + Math.cos(a) * (hoop.w / 2), y: hoop.y + Math.sin(a) * 9 };
+  };
+  emit('rimBack', 22 * L, dt, () => {
+    const p = rimPoint(Math.PI);
+    addFlame(fire.back, p.x, p.y, size * 0.85, rise * 0.8, rand(0.3, 0.6));
+  });
+  emit('rimFront', 30 * L, dt, () => {
+    const p = rimPoint(0);
+    addFlame(fire.front, p.x, p.y, size * 0.6, rise * 0.45, rand(0.2, 0.45));
+  });
+
+  // Top da yanar
+  if (!ball.scored && !ball.missed) {
+    emit('ball', 35 + 12 * L, dt, () => {
+      addFlame(fire.back, ball.x + rand(-0.8, 0.8) * BALL_R, ball.y - rand(-0.1, 0.8) * BALL_R,
+        10 + L * 2, 75 + L * 18, rand(0.22, 0.5));
+    });
+  }
+
+  emit('sparks', 14 * L, dt, () => {
+    const p = at(Math.random(), Math.random());
+    const life = rand(0.6, 1.3);
+    fire.sparks.push({
+      x: p.x + rand(-70, 20), y: p.y, vx: rand(-45, 45), vy: rand(60, 170),
+      size: rand(1.5, 3.5), life, max: life, seed: rand(0, 6.28),
+    });
+  });
+  emit('smoke', 9 * extra, dt, () => {
+    const p = at(Math.random(), 0);
+    const life = rand(0.9, 1.5);
+    fire.smoke.push({
+      x: p.x, y: p.y - 40, vx: rand(-12, 22), vy: rand(50, 90),
+      size: rand(30, 52), life, max: life, seed: rand(0, 6.28),
+    });
+  });
+
+  for (const pool of [fire.back, fire.front, fire.smoke, fire.sparks]) {
+    for (const p of pool) {
+      p.life -= dt;
+      p.x += (p.vx + Math.sin(game.time * 9 + p.seed) * 24) * dt;
+      p.y -= p.vy * dt;
+      p.vy += 55 * dt;
+    }
+  }
+  fire.back = fire.back.filter((p) => p.life > 0);
+  fire.front = fire.front.filter((p) => p.life > 0);
+  fire.smoke = fire.smoke.filter((p) => p.life > 0);
+  fire.sparks = fire.sparks.filter((p) => p.life > 0);
+}
+
+function drawFlames(pool, strength) {
   ctx.save();
-
-  // Sıcak ışıma
   ctx.globalCompositeOperation = 'lighter';
-  const radius = w * (0.6 + L * 0.28);
-  const glow = ctx.createRadialGradient(x, y - h * 0.3, 4, x, y - h * 0.3, radius);
-  glow.addColorStop(0, `rgba(255,130,20,${0.1 * L})`);
-  glow.addColorStop(1, 'rgba(255,60,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(x - radius, y - h * 0.3 - radius, radius * 2, radius * 2);
-  ctx.globalCompositeOperation = 'source-over';
-
-  // Arka kenardan yükselen alevler
-  for (let i = 0; i < 9; i++) {
-    const a = Math.PI + (i / 8) * Math.PI;
-    const tall = i % 2 ? 1.15 : 0.85;
-    drawFlame(x + Math.cos(a) * (w / 2), y + Math.sin(a) * 9,
-      width, h * tall, i + 20, clamp(L, 0, 1) * 0.92);
+  for (const p of pool) {
+    const age = 1 - p.life / p.max;
+    const sprite = age < 0.2 ? flameSprites.yellow : age < 0.55 ? flameSprites.orange : flameSprites.red;
+    const w = p.size * 2 * (1 - age * 0.6);
+    const h = w * 1.9;                          // uzun, dil gibi
+    ctx.globalAlpha = Math.min(1, (1 - age) * 1.5) * strength * 0.72;
+    ctx.drawImage(sprite, p.x - w / 2, p.y - h * 0.667, w, h);
   }
-
-  // 10+ kombo: yanlarda dev alevler
-  const strong = clamp(L - 2, 0, 1);
-  for (const side of [-1, 1]) {
-    drawFlame(x + side * (w / 2 + 6), y + 6, 20, h * 1.3, side * 4 + 40, strong);
-    drawFlame(x + side * (w / 2 + 18), y + 8, 11, h * 0.75, side * 7 + 50, strong);
-  }
-
-  // 5+ kombo: kopup yükselen küçük alevler
-  for (let i = 0; i < 12; i++) {
-    const p = (game.time * 1.3 + i * 0.37) % 1;
-    const px = x + Math.sin(i * 12.9) * (w / 2) + Math.sin(game.time * 5 + i) * 7;
-    const py = y - h * (0.6 + p * 1.1);
-    drawFlame(px, py, 4.5 * (1 - p), h * 0.22 * (1 - p), i + 60, clamp(L - 1, 0, 1) * (1 - p));
-  }
-
   ctx.restore();
 }
 
-/** Ön kenardaki kısa alevler. */
-function drawFrontFlames() {
+/** Yanarken salon hafif kararır, ateş öne çıkar. */
+function drawFireDim() {
+  if (flameLevel <= 0) return;
+  ctx.fillStyle = `rgba(3,4,14,${Math.min(0.5, 0.17 * flameLevel)})`;
+  ctx.fillRect(-20, -20, view.W + 40, view.H + 40);
+}
+
+/** Yanan pota camı ve arkadaki alevler (top bunların önünden geçer). */
+function drawBackFire() {
+  stepFire(updateFlameLevel());
   if (flameLevel <= 0) return;
 
-  const { x, y, w } = hoop;
-  const h = flameHeight() * 0.42;
-  const width = 7 + flameLevel * 1.8;
+  const L = flameLevel;
+  const k = clamp(L, 0, 1);
+  const { at } = boardShape();
+  const mid = at(0.5, 0.5);
 
   ctx.save();
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8) * Math.PI;
-    const edge = 0.6 + 0.4 * Math.abs(Math.cos(a));
-    drawFlame(x + Math.cos(a) * (w / 2), y + Math.sin(a) * 9,
-      width, h * edge, i, clamp(flameLevel, 0, 1) * 0.88);
+
+  // Kırmızı-turuncu ışık
+  const radius = 110 + L * 60;
+  const glow = ctx.createRadialGradient(mid.x, mid.y, 10, mid.x, mid.y, radius);
+  glow.addColorStop(0, `rgba(255,80,0,${Math.min(0.5, 0.17 * L)})`);
+  glow.addColorStop(1, 'rgba(200,20,0,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = glow;
+  ctx.fillRect(mid.x - radius, mid.y - radius, radius * 2, radius * 2);
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Duman
+  for (const p of fire.smoke) {
+    const a = p.life / p.max;
+    const w = p.size * (2 - a);
+    ctx.globalAlpha = a * 0.7 * k;
+    ctx.drawImage(flameSprites.smoke, p.x - w / 2, p.y - w, w, w * 1.5);
+  }
+
+  // Kızgın cam
+  ctx.globalAlpha = k;
+  ctx.lineJoin = 'round';
+  const face = ctx.createLinearGradient(0, at(0, 0).y, 0, at(0, 1).y);
+  face.addColorStop(0, '#8f1500');
+  face.addColorStop(0.55, '#d8360a');
+  face.addColorStop(1, '#a51d00');
+  ctx.fillStyle = face;
+  quad(at, 0, 0, 1, 1);
+  ctx.fill();
+
+  ctx.shadowColor = '#ff6a00';
+  ctx.shadowBlur = 16 + L * 7;
+  for (const [color, width] of [['#ff6a00', 10], ['#ffc21f', 5.5], ['#fff2a0', 2]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    quad(at, 0, 0, 1, 1);
+    ctx.stroke();
+  }
+  for (const [color, width] of [['#ffb01f', 5], ['#fff2a0', 1.8]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    quad(at, 0.2, 0.42, 0.82, 0.84);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  drawFlames(fire.back, k);
+
+  // Kıvılcımlar
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of fire.sparks) {
+    ctx.globalAlpha = (p.life / p.max) * k;
+    ctx.fillStyle = p.life > p.max * 0.5 ? '#ffe27a' : '#ff6a1a';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -1223,8 +1354,6 @@ function drawHoopFront() {
   for (let c = 1; c < NET_COLS; c++) ctx.lineTo(net[last + c].x, net[last + c].y);
   ctx.stroke();
 
-  drawFrontFlames();
-
   // Pota çemberinin ön kısmı
   const { x, y, w } = hoop;
   ctx.lineCap = 'round';
@@ -1238,6 +1367,8 @@ function drawHoopFront() {
   ctx.beginPath();
   ctx.ellipse(x, y - 1.5, w / 2, 9, 0, 0.15, Math.PI - 0.15);
   ctx.stroke();
+
+  drawFlames(fire.front, clamp(flameLevel, 0, 1) * 0.85);
 }
 
 function drawStand() {
