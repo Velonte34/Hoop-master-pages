@@ -778,7 +778,7 @@ function update(dt) {
 // =====================================================
 //  Artwork
 // =====================================================
-function makeBallSprite() {
+function makeBallSprite(type = 'normal') {
   const S = 256;
   const R = S / 2;
   const c = document.createElement('canvas');
@@ -788,7 +788,14 @@ function makeBallSprite() {
   g.beginPath();
   g.arc(R, R, R - 1, 0, Math.PI * 2);
   g.clip();
-  g.fillStyle = '#e8701f';
+  const ballColors = {
+  normal: '#e8701f',
+  gold: '#ffd700',
+  fire: '#ff3b16',
+  diamond: '#38d9ff'
+};
+
+g.fillStyle = ballColors[type] || ballColors.normal;
   g.fillRect(0, 0, S, S);
 
   // Pebbled leather
@@ -816,7 +823,7 @@ function makeBallSprite() {
   return c;
 }
 
-const ballSprite = makeBallSprite();
+let ballSprite = makeBallSprite(store.get('hoopMasterBall', 'normal'));
 
 function drawBall(b, alpha, scale) {
   const r = BALL_R * scale;
